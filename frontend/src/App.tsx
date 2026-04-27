@@ -48,7 +48,7 @@ const UploadZone: React.FC<UploadZoneProps> = ({ label, file, preview, onSelect 
                 ].join(" ")}
             >
                 {preview ? (
-                    <img src={preview} alt={label} className="w-full h-full object-cover" />
+                    <img src={preview} alt={label} className="w-full h-full object-cover object-top" />
                 ) : (
                     <div className="flex flex-col items-center gap-2 text-gray-300 px-4 text-center">
                         <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,7 +189,7 @@ function UploadPage() {
                 </div>
 
                 {/* Right: portrait panel */}
-                <div className="flex-1 min-w-0 max-h-[420px]">
+                <div className="flex-1 min-w-0">
                     <RightPanel
                         personUrl={personPreview}
                         result={result}
@@ -246,8 +246,8 @@ export default function App() {
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col items-center py-5 px-4">
             <header className="mb-4 text-center w-full max-w-3xl">
-                <h1 className="text-xl font-bold text-gray-900 tracking-tight">Fashion Fit</h1>
-                <p className="text-gray-400 text-xs">Virtual try-on powered by AI</p>
+                {/* <h2 className="text-xl font-bold text-gray-900 tracking-tight">Fashion Fit</h2> */}
+                <p className="text-gray-400 text-xs">Fashion Fit : a Virtual try-on powered by Armya</p>
                 <TabBar page={page} onSelect={setPage} />
             </header>
 

@@ -37,3 +37,26 @@ def smart_pad(image: Image.Image, size: int = 256) -> Image.Image:
     canvas.paste(image, ((square - w) // 2, (square - h) // 2))
 
     return canvas.resize((size, size), Image.LANCZOS)
+
+
+def unpad(result: Image.Image, original_size: tuple[int, int]) -> Image.Image:
+    """
+    Reverse smart_pad: crop the model output back to the original aspect ratio
+    and resize to original_size (w, h).
+
+    Works by recomputing the same centered-pad offsets that smart_pad applied,
+    then cropping them out of the 256×256 result.
+    """
+    orig_w, orig_h = original_size
+    out_size = result.width  # assumed square (256×256)
+
+    square = max(orig_w, orig_h)
+    scale  = out_size / square
+
+    inner_w = round(orig_w * scale)
+    inner_h = round(orig_h * scale)
+    off_x   = (out_size - inner_w) // 2
+    off_y   = (out_size - inner_h) // 2
+
+    cropped = result.crop((off_x, off_y, off_x + inner_w, off_y + inner_h))
+    return cropped.resize((orig_w, orig_h), Image.LANCZOS)

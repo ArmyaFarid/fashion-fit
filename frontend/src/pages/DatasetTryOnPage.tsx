@@ -42,7 +42,7 @@ const ImageGrid: React.FC<ImageGridProps> = ({ label, images, selected, onSelect
                         <img
                             src={`${API_URL}${img.url}`}
                             alt={img.id}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover object-top"
                         />
                         {selected === img.id ? (
                             <div className="absolute inset-0 bg-indigo-500/10 flex items-end justify-center pb-1">

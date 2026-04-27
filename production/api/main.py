@@ -18,7 +18,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 from ..model.config import InferenceConfig
 from ..model.inference import load_generator, run_inference
 from ..preprocessing.pipeline import composite_result, pipeline as preprocess_pipeline
-from ..preprocessing.pad import smart_pad
+from ..preprocessing.pad import smart_pad, unpad
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -117,6 +117,7 @@ async def try_on(
     """
     person_pil = _read_image(person_image)
     cloth_pil  = _read_image(cloth_image)
+    original_size = person_pil.size
 
     try:
         inputs = preprocess_pipeline(person_pil, cloth_pil)
@@ -134,6 +135,7 @@ async def try_on(
         raise HTTPException(status_code=500, detail=f"Inference failed: {e}")
 
     final = composite_result(result_clean, inputs["person_padded"], inputs["person_mask"])
+    final = unpad(final, original_size)
     return Response(content=_pil_to_jpeg_bytes(final), media_type="image/jpeg")
 
 
@@ -185,6 +187,8 @@ async def try_on_dataset(req: DatasetTryOnRequest):
     G   = _state["G"]
     cfg = _state["cfg"]
 
+    original_size = Image.open(image_path).size
+
     # --- fast path: all preprocessed data exists --------------------------
     if agnostic_path.exists() and densepose_path.exists():
         try:
@@ -195,7 +199,7 @@ async def try_on_dataset(req: DatasetTryOnRequest):
         except Exception as e:
             raise HTTPException(500, f"Inference failed: {e}")
 
-        return Response(content=_pil_to_jpeg_bytes(result), media_type="image/jpeg")
+        return Response(content=_pil_to_jpeg_bytes(unpad(result, original_size)), media_type="image/jpeg")
 
     # --- slow path: run full pipeline and cache ---------------------------
     try:
@@ -206,7 +210,6 @@ async def try_on_dataset(req: DatasetTryOnRequest):
         raise HTTPException(500, f"Preprocessing failed: {e}")
 
     # Cache agnostic and densepose so subsequent calls use the fast path.
-    # Save at 256×256 (already padded) for immediate re-use.
     try:
         agnostic_path.parent.mkdir(parents=True, exist_ok=True)
         densepose_path.parent.mkdir(parents=True, exist_ok=True)
@@ -226,4 +229,5 @@ async def try_on_dataset(req: DatasetTryOnRequest):
         raise HTTPException(500, f"Inference failed: {e}")
 
     final = composite_result(result_clean, inputs["person_padded"], inputs["person_mask"])
+    final = unpad(final, original_size)
     return Response(content=_pil_to_jpeg_bytes(final), media_type="image/jpeg")

@@ -3,7 +3,7 @@ import { useRef } from "react"
 export type PanelState = "empty" | "person" | "loading" | "result"
 
 // ---------------------------------------------------------------------------
-// Magic overlay
+// Magic overlay — sits on top of the image, sized by the image underneath
 // ---------------------------------------------------------------------------
 
 const SPARKLES = ["✨", "⭐", "💫", "🌟", "✦", "✧"]
@@ -20,8 +20,8 @@ export const MagicOverlay: React.FC = () => {
     )
 
     return (
-        <div className="absolute inset-0 rounded-2xl overflow-hidden flex items-center justify-center">
-            <div className="absolute inset-0 overflow-hidden rounded-2xl">
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl">
+            <div className="absolute inset-0 overflow-hidden">
                 <div
                     className="absolute inset-y-0 w-1/3 anim-shimmer"
                     style={{
@@ -29,7 +29,7 @@ export const MagicOverlay: React.FC = () => {
                     }}
                 />
             </div>
-            <div className="absolute inset-0 bg-indigo-900/30 rounded-2xl" />
+            <div className="absolute inset-0 bg-indigo-900/30" />
             {sparks.current.map((s, i) => (
                 <span
                     key={i}
@@ -68,32 +68,32 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 }) => {
     if (state === "empty") {
         return (
-            <div className="w-full h-full min-h-[280px] max-h-[420px] rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center gap-3 text-gray-300">
+            <div className="w-full min-h-[260px] rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center gap-3 text-gray-300">
                 <span className="text-5xl">👗</span>
                 <p className="text-sm">{emptyLabel}</p>
             </div>
         )
     }
 
+    // The image defines the container height — no forced aspect ratio.
+    // MagicOverlay uses absolute inset-0 so it covers whatever height the img produces.
+    const displayUrl = state === "result" && result ? result : personUrl
+
     return (
-        <div className="relative w-full rounded-2xl overflow-hidden shadow-lg" style={{ aspectRatio: "3/4", maxHeight: "420px" }}>
-            {personUrl ? (
+        <div className="relative w-full rounded-2xl overflow-hidden shadow-lg">
+            {displayUrl ? (
                 <img
-                    src={personUrl}
+                    key={displayUrl}
+                    src={displayUrl}
                     alt="Preview"
-                    className="absolute inset-0 w-full h-full object-cover"
+                    className={[
+                        "w-full h-auto block rounded-2xl",
+                        state === "result" ? "anim-fade-scale" : "",
+                    ].join(" ")}
                 />
             ) : null}
 
             {state === "loading" ? <MagicOverlay /> : null}
-
-            {state === "result" && result ? (
-                <img
-                    src={result}
-                    alt="Try-on result"
-                    className="absolute inset-0 w-full h-full object-cover anim-fade-scale"
-                />
-            ) : null}
 
             {state === "result" && result ? (
                 <a

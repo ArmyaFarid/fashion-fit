@@ -134,13 +134,3 @@ The backend runs these steps automatically on every request:
 2. **remove_cloth_background** — remove cloth background (rembg / U²-Net)
 3. **generate_agnostic** — mask the torso clothing region (MediaPipe Pose)
 4. **extract_dense_pose** — extract UV body map (controlnet-aux DensePose ONNX)
-
-## Known limitations
-
-| Limitation | Detail |
-|---|---|
-| CPU inference | ~10–30 s per image on CPU; <1 s on GPU |
-| Image resolution | Model output is fixed at 256×256 |
-| Agnostic quality | MediaPipe may miss coverage on unusual poses — use dataset agnostics for best results |
-| Dense pose accuracy | ONNX model is slightly less accurate than full detectron2 DensePose on extreme poses |
-| Model quality | Checkpoint is epoch 47/100 — not fully converged |
