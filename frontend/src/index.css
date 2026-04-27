@@ -2,6 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes float {
+    0%, 100% { transform: translateY(0px) rotate(-5deg); opacity: 0.9; }
+    50%       { transform: translateY(-18px) rotate(5deg); opacity: 1; }
+}
+
+@keyframes shimmer {
+    0%   { transform: translateX(-120%); }
+    100% { transform: translateX(120%); }
+}
+
+@keyframes fade-scale-in {
+    from { opacity: 0; transform: scale(1.04); }
+    to   { opacity: 1; transform: scale(1); }
+}
+
+.anim-float        { animation: float 2.2s ease-in-out infinite; }
+.anim-shimmer      { animation: shimmer 1.6s linear infinite; }
+.anim-fade-scale   { animation: fade-scale-in 0.55s cubic-bezier(.22,1,.36,1) both; }
+
 :root {
   --text: #6b6375;
   --text-h: #08060d;

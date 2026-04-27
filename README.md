@@ -26,7 +26,7 @@ docker-compose.yml
 - Python 3.10+
 - Node 20+
 - Docker + Docker Compose (optional)
-- Your checkpoint file: `production/checkpoints/model.pth`
+- Checkpoint file: `production/checkpoints/model.pth`
 
 ## Quick start with Docker
 

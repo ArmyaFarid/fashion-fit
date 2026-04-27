@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,13 +9,25 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
+from pydantic import BaseModel
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from ..model.config import InferenceConfig
 from ..model.inference import load_generator, run_inference
 from ..preprocessing.pipeline import composite_result, pipeline as preprocess_pipeline
+from ..preprocessing.pad import smart_pad
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+_BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR  = Path(os.getenv("DATA_DIR", str(_BASE_DIR / "data")))
+
+_SUPPORTED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 
 # ---------------------------------------------------------------------------
 # App state
@@ -30,6 +43,11 @@ async def lifespan(app: FastAPI):
     _state["G"]   = G
     _state["cfg"] = cfg
     print(f"Generator loaded on {cfg.device}")
+
+    # Ensure data sub-directories exist so StaticFiles doesn't crash
+    for sub in ("image", "cloth", "agnostic", "dense-pose"):
+        (DATA_DIR / sub).mkdir(parents=True, exist_ok=True)
+
     yield
     _state.clear()
 
@@ -42,6 +60,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Serve dataset images as static files at /data/<folder>/<filename>
+app.mount("/data", StaticFiles(directory=str(DATA_DIR)), name="data")
 
 
 # ---------------------------------------------------------------------------
@@ -61,8 +82,19 @@ def _pil_to_jpeg_bytes(image: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _list_images(folder: str) -> list[dict]:
+    d = DATA_DIR / folder
+    if not d.exists():
+        return []
+    return [
+        {"id": f.name, "url": f"/data/{folder}/{f.name}"}
+        for f in sorted(d.iterdir())
+        if f.is_file() and f.suffix.lower() in _SUPPORTED_EXT
+    ]
+
+
 # ---------------------------------------------------------------------------
-# Routes
+# Routes — health
 # ---------------------------------------------------------------------------
 
 @app.get("/health")
@@ -70,22 +102,18 @@ def health():
     return {"status": "ok", "device": _state.get("cfg", InferenceConfig()).device}
 
 
+# ---------------------------------------------------------------------------
+# Routes — custom upload try-on
+# ---------------------------------------------------------------------------
+
 @app.post("/try-on")
 async def try_on(
     person_image: UploadFile = File(...),
     cloth_image:  UploadFile = File(...),
 ):
     """
-    Virtual try-on endpoint.
-
-    Accepts two images (person + clothing).
-    Pipeline:
-      1. Preprocess — extract person onto clean background, generate agnostic,
-         densepose, and cloth inputs.
-      2. Inference  — Generator forward pass produces the try-on result.
-      3. Composite  — paste result back onto the original scene background.
-
-    Returns the final composite as JPEG.
+    Virtual try-on with user-uploaded images.
+    Full preprocessing pipeline + inference + composite back onto original background.
     """
     person_pil = _read_image(person_image)
     cloth_pil  = _read_image(cloth_image)
@@ -97,8 +125,7 @@ async def try_on(
 
     try:
         result_clean = run_inference(
-            _state["G"],
-            _state["cfg"],
+            _state["G"], _state["cfg"],
             agnostic=inputs["agnostic"],
             cloth=inputs["cloth"],
             dense_pose=inputs["dense_pose"],
@@ -106,11 +133,97 @@ async def try_on(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Inference failed: {e}")
 
-    # Composite the try-on result back onto the original scene background
-    final = composite_result(
-        result_clean,
-        inputs["person_padded"],
-        inputs["person_mask"],
-    )
+    final = composite_result(result_clean, inputs["person_padded"], inputs["person_mask"])
+    return Response(content=_pil_to_jpeg_bytes(final), media_type="image/jpeg")
 
+
+# ---------------------------------------------------------------------------
+# Routes — dataset
+# ---------------------------------------------------------------------------
+
+@app.get("/dataset/models")
+def dataset_models():
+    """List available model (person) images from data/image/."""
+    return _list_images("image")
+
+
+@app.get("/dataset/clothes")
+def dataset_clothes():
+    """List available cloth images from data/cloth/."""
+    return _list_images("cloth")
+
+
+class DatasetTryOnRequest(BaseModel):
+    model_id: str
+    cloth_id: str
+
+
+@app.post("/try-on/dataset")
+async def try_on_dataset(req: DatasetTryOnRequest):
+    """
+    Virtual try-on using dataset images.
+
+    Checks whether agnostic and densepose already exist for the selected model:
+      - If YES → load them directly (fast path, no heavy preprocessing).
+      - If NO  → run the full preprocessing pipeline, save results to
+                 data/agnostic/ and data/dense-pose/ for future reuse.
+
+    Cloth is taken from data/cloth/ as-is (assumed to already be on a clean
+    background, consistent with VITON-HD dataset format).
+    """
+    # --- validate paths ---------------------------------------------------
+    image_path    = DATA_DIR / "image"      / req.model_id
+    cloth_path    = DATA_DIR / "cloth"      / req.cloth_id
+    agnostic_path = DATA_DIR / "agnostic"   / req.model_id
+    densepose_path= DATA_DIR / "dense-pose" / req.model_id
+
+    if not image_path.exists():
+        raise HTTPException(404, f"Model image not found: {req.model_id}")
+    if not cloth_path.exists():
+        raise HTTPException(404, f"Cloth image not found: {req.cloth_id}")
+
+    G   = _state["G"]
+    cfg = _state["cfg"]
+
+    # --- fast path: all preprocessed data exists --------------------------
+    if agnostic_path.exists() and densepose_path.exists():
+        try:
+            agnostic   = smart_pad(Image.open(agnostic_path).convert("RGB"))
+            densepose  = smart_pad(Image.open(densepose_path).convert("RGB"))
+            cloth      = smart_pad(Image.open(cloth_path).convert("RGB"))
+            result     = run_inference(G, cfg, agnostic, cloth, densepose)
+        except Exception as e:
+            raise HTTPException(500, f"Inference failed: {e}")
+
+        return Response(content=_pil_to_jpeg_bytes(result), media_type="image/jpeg")
+
+    # --- slow path: run full pipeline and cache ---------------------------
+    try:
+        person_img = Image.open(image_path).convert("RGB")
+        cloth_img  = Image.open(cloth_path).convert("RGB")
+        inputs     = preprocess_pipeline(person_img, cloth_img)
+    except Exception as e:
+        raise HTTPException(500, f"Preprocessing failed: {e}")
+
+    # Cache agnostic and densepose so subsequent calls use the fast path.
+    # Save at 256×256 (already padded) for immediate re-use.
+    try:
+        agnostic_path.parent.mkdir(parents=True, exist_ok=True)
+        densepose_path.parent.mkdir(parents=True, exist_ok=True)
+        inputs["agnostic"].save(str(agnostic_path))
+        inputs["dense_pose"].save(str(densepose_path))
+    except Exception:
+        pass  # caching failure is non-fatal
+
+    try:
+        result_clean = run_inference(
+            G, cfg,
+            agnostic=inputs["agnostic"],
+            cloth=inputs["cloth"],
+            dense_pose=inputs["dense_pose"],
+        )
+    except Exception as e:
+        raise HTTPException(500, f"Inference failed: {e}")
+
+    final = composite_result(result_clean, inputs["person_padded"], inputs["person_mask"])
     return Response(content=_pil_to_jpeg_bytes(final), media_type="image/jpeg")

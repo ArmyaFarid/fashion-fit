@@ -11,6 +11,7 @@ scipy>=1.11.0
 transformers>=4.38.0
 huggingface_hub>=0.20.0
 opencv-python>=4.8.0
+mediapipe>=0.10.0
 # detectron2 + DensePose — must install with --no-build-isolation (setup.py imports torch at build time):
 #   pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git'
 #   pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git#subdirectory=projects/DensePose'
