@@ -51,19 +51,44 @@ def _to_pil(tensor: torch.Tensor) -> Image.Image:
 # Model loader
 # ---------------------------------------------------------------------------
 
+_GDRIVE_FILE_ID = "1TW3xTN5yk75pcsJujbXxSo4_B4o-FeNc"
+
+
+def _download_checkpoint(dest: Path) -> None:
+    try:
+        import gdown
+    except ImportError:
+        raise RuntimeError("gdown is required to auto-download the checkpoint: pip install gdown")
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading checkpoint from Google Drive → {dest} …")
+    gdown.download(id=_GDRIVE_FILE_ID, output=str(dest), quiet=False)
+    if not dest.exists():
+        raise RuntimeError("Download completed but file not found — check the Google Drive link.")
+
+
 def load_generator(cfg: InferenceConfig | None = None) -> tuple[Generator, InferenceConfig]:
-    """Load Generator from checkpoint. Strips DataParallel 'module.' prefix automatically."""
+    """Load Generator from checkpoint, auto-downloading from Google Drive if missing."""
     if cfg is None:
         cfg = InferenceConfig()
 
     ckpt_path = Path(cfg.checkpoint_path)
     if not ckpt_path.exists():
         _download_checkpoint(ckpt_path)
-    print(f"Loading checkpoint from {ckpt_path}")
 
     G = Generator(cfg)
 
-    checkpoint = torch.load(ckpt_path, map_location=cfg.device)
+    # Temporarily remove the MPS deserializer so checkpoints saved on Apple Silicon
+    # load cleanly on CPU-only environments (Linux / Docker).
+    import torch.serialization as _ts
+    _mps = [e for e in _ts._package_registry if "mps" in getattr(e[1], "__name__", "")]
+    for e in _mps:
+        _ts._package_registry.remove(e)
+    try:
+        checkpoint = torch.load(ckpt_path, map_location="cpu")
+    finally:
+        _ts._package_registry.extend(_mps)
+
     state_dict = checkpoint["G_state_dict"]
 
     # Strip DataParallel prefix if present

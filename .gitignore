@@ -53,6 +53,16 @@ datasets/
 huggingface/
 .cache/
 
+# ── Dataset images (not committed — place manually, see README) ───────────────
+production/data/image/*
+production/data/cloth/*
+production/data/agnostic/*
+production/data/dense-pose/*
+!production/data/image/.gitkeep
+!production/data/cloth/.gitkeep
+!production/data/agnostic/.gitkeep
+!production/data/dense-pose/.gitkeep
+
 # ── Test / debug output images ────────────────────────────────────────────────
 *_test_output/
 *_output/
