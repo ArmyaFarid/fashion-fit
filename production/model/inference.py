@@ -10,6 +10,18 @@ from PIL import Image
 from .architecture import Generator
 from .config import InferenceConfig
 
+_GDRIVE_FILE_ID = "1TW3xTN5yk75pcsJujbXxSo4_B4o-FeNc"
+
+
+def _download_checkpoint(dest: Path) -> None:
+    try:
+        import gdown
+    except ImportError:
+        raise RuntimeError("gdown not installed — run: pip install gdown")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading checkpoint from Google Drive → {dest}")
+    gdown.download(id=_GDRIVE_FILE_ID, output=str(dest), quiet=False)
+
 
 # ---------------------------------------------------------------------------
 # Transform helpers
@@ -45,12 +57,9 @@ def load_generator(cfg: InferenceConfig | None = None) -> tuple[Generator, Infer
         cfg = InferenceConfig()
 
     ckpt_path = Path(cfg.checkpoint_path)
-    print(ckpt_path)
     if not ckpt_path.exists():
-        raise FileNotFoundError(
-            f"Checkpoint not found at {ckpt_path}. "
-            "Place your .pth file in production/checkpoints/ and set CHECKPOINT_PATH in .env."
-        )
+        _download_checkpoint(ckpt_path)
+    print(f"Loading checkpoint from {ckpt_path}")
 
     G = Generator(cfg)
 
