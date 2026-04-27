@@ -17,10 +17,12 @@ def _download_checkpoint(dest: Path) -> None:
     try:
         import gdown
     except ImportError:
-        raise RuntimeError("gdown not installed — run: pip install gdown")
+        raise RuntimeError("gdown is required to auto-download the checkpoint: pip install gdown")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading checkpoint from Google Drive → {dest}")
+    print(f"Downloading checkpoint from Google Drive → {dest} …")
     gdown.download(id=_GDRIVE_FILE_ID, output=str(dest), quiet=False)
+    if not dest.exists():
+        raise RuntimeError("Download completed but file not found — check the Google Drive link.")
 
 
 # ---------------------------------------------------------------------------
@@ -51,22 +53,6 @@ def _to_pil(tensor: torch.Tensor) -> Image.Image:
 # Model loader
 # ---------------------------------------------------------------------------
 
-_GDRIVE_FILE_ID = "1TW3xTN5yk75pcsJujbXxSo4_B4o-FeNc"
-
-
-def _download_checkpoint(dest: Path) -> None:
-    try:
-        import gdown
-    except ImportError:
-        raise RuntimeError("gdown is required to auto-download the checkpoint: pip install gdown")
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading checkpoint from Google Drive → {dest} …")
-    gdown.download(id=_GDRIVE_FILE_ID, output=str(dest), quiet=False)
-    if not dest.exists():
-        raise RuntimeError("Download completed but file not found — check the Google Drive link.")
-
-
 def load_generator(cfg: InferenceConfig | None = None) -> tuple[Generator, InferenceConfig]:
     """Load Generator from checkpoint, auto-downloading from Google Drive if missing."""
     if cfg is None:
@@ -91,7 +77,6 @@ def load_generator(cfg: InferenceConfig | None = None) -> tuple[Generator, Infer
 
     state_dict = checkpoint["G_state_dict"]
 
-    # Strip DataParallel prefix if present
     if any(k.startswith("module.") for k in state_dict):
         state_dict = {k.removeprefix("module."): v for k, v in state_dict.items()}
 
@@ -122,9 +107,9 @@ def run_inference(
     transform = _build_transform(cfg)
     device = cfg.device
 
-    t_agnostic    = _to_tensor(agnostic,    transform).to(device)
-    t_cloth       = _to_tensor(cloth,       transform).to(device)
-    t_dense_pose  = _to_tensor(dense_pose,  transform).to(device)
+    t_agnostic   = _to_tensor(agnostic,   transform).to(device)
+    t_cloth      = _to_tensor(cloth,      transform).to(device)
+    t_dense_pose = _to_tensor(dense_pose, transform).to(device)
 
     with torch.no_grad():
         output = G(t_agnostic, t_cloth, t_dense_pose)
