@@ -20,7 +20,11 @@ class InferenceConfig:
     norm_std: tuple  = (0.5, 0.5, 0.5)
 
     # Runtime
-    device: str = os.getenv("DEVICE", "cuda" if __import__("torch").cuda.is_available() else "cpu")
+    device: str = os.getenv("DEVICE", (
+        "cuda" if __import__("torch").cuda.is_available() else
+        "mps"  if __import__("torch").backends.mps.is_available() else
+        "cpu"
+    ))
     checkpoint_path: str = os.getenv(
         "CHECKPOINT_PATH",
         str(BASE_DIR / "checkpoints" / "model.pth"),

@@ -1,136 +1,106 @@
 # Fashion Fit — Virtual Try-On
 
-GAN-based virtual try-on system (Pix2Pix / Res-UNet+). Upload a person photo and a clothing item, get back a photo of the person wearing that item.
+GAN-based virtual try-on system trained on the [VITON-HD](https://github.com/shadow2496/VITON-HD) dataset. Select a model photo and a clothing item to see the result.
 
 ## Project structure
 
 ```
 production/
-  api/            FastAPI backend  (/try-on, /health)
+  api/            FastAPI backend
   model/          Generator architecture + inference
   preprocessing/  Image preprocessing pipeline
-  checkpoints/    ← place your .pth file here
+  checkpoints/    model weights (auto-downloaded on first run)
+  data/
+    image/        person model photos
+    cloth/        clothing item photos
+    agnostic/     preprocessed person masks
+    dense-pose/   preprocessed body maps
   requirements.txt
-  .env.example
 
-training/         Notebook code extracted into clean .py files
-frontend/         Vite + React UI
-
+frontend/         Vite + React + Tailwind UI
 Dockerfile.backend
 Dockerfile.frontend
 docker-compose.yml
 ```
 
-## Prerequisites
+---
 
-- Python 3.10+
-- Node 20+
-- Docker + Docker Compose (optional)
-- Checkpoint file: `production/checkpoints/model.pth`
+## Setup
 
-## Quick start with Docker
+### 1. Download the test data
 
-```bash
-# 1. Place your checkpoint
-cp your_checkpoint.pth production/checkpoints/model.pth
+Download the test data folder from Google Drive and extract it into `production/data/`:
 
-# 2. Copy env file
-cp production/.env.example production/.env
+**[Download test data](Yhttps://drive.google.com/drive/folders/1vELyVe058jgWU8LLUxBLRqw7N6k7YO8o?usp=sharing)**
 
-# 3. Launch everything
-docker-compose up --build
+After extraction the folder structure should look like:
+
+```
+production/data/
+  image/        ← person photos
+  cloth/        ← clothing photos
+  agnostic/     ← preprocessed masks
+  dense-pose/   ← preprocessed body maps
 ```
 
-- API → http://localhost:8000
-- UI  → http://localhost:5173
-
-## Quick start without Docker
-
-### Backend
+### 2. Build and launch
 
 ```bash
-cd /path/to/Fashion-fit/code
+docker compose up --build
+```
 
-cp production/.env.example production/.env
-# Edit .env: set CHECKPOINT_PATH to your .pth file
+- UI  → http://localhost:5173
+- API → http://localhost:8000
 
+> **First build takes ~30–40 minutes** — detectron2 compiles C++ extensions from source.
+> Subsequent builds are instant (Docker layer cache).
+
+> **First startup downloads model weights automatically (~900 MB, needs internet):**
+> - Generator checkpoint (~357 MB)
+> - DensePose weights (~250 MB)
+> - SegFormer segmentation model (~450 MB)
+> - Background removal model (~180 MB)
+
+---
+
+## Running without Docker
+
+```bash
+# Install detectron2 (compiles from source — needs git + build tools)
+pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git'
+pip install --no-build-isolation 'git+https://github.com/facebookresearch/detectron2.git#subdirectory=projects/DensePose'
+
+# Install remaining dependencies
 pip install -r production/requirements.txt
 
-# On first run, controlnet-aux will download the DensePose ONNX model (~200 MB)
-# rembg will download U2-Net (~170 MB)
-
+# Start the API
+cp production/.env.example production/.env
 uvicorn production.api.main:app --host 0.0.0.0 --port 8000 --reload
-```
 
-### Frontend
-
-```bash
-cd frontend
-
-cp .env.example .env
-npm install
-npm run dev
+# Start the frontend (separate terminal)
+cd frontend && npm install && npm run dev
 ```
 
 Open http://localhost:5173
 
-### Training (optional)
+---
 
-```bash
-cd /path/to/Fashion-fit/code
-
-cp training/.env.example training/.env
-# Edit .env: set DATA_PATH to the VITON-HD dataset root
-
-pip install -r training/requirements.txt
-python -m training.train
-```
-
-## Checkpoint placement
-
-```
-production/
-  checkpoints/
-    model.pth       ← rename your file to model.pth
-                       OR set CHECKPOINT_PATH in production/.env
-```
-
-## Environment variables
-
-### `production/.env`
+## Environment variables (`production/.env`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `CHECKPOINT_PATH` | `./checkpoints/model.pth` | Path to Generator .pth file |
+| `CHECKPOINT_PATH` | `./checkpoints/model.pth` | Generator checkpoint (auto-downloaded if missing) |
 | `DEVICE` | auto | `cuda` or `cpu` |
-| `PORT` | `8000` | API port |
+| `DATA_DIR` | `./production/data` | Root of the data folder |
 
-### `frontend/.env`
-
-| Variable | Default | Description |
-|---|---|---|
-| `VITE_API_URL` | `http://localhost:8000` | Backend URL |
+---
 
 ## API
 
-### `POST /try-on`
-
-| Field | Type | Description |
+| Endpoint | Method | Description |
 |---|---|---|
-| `person_image` | `UploadFile` | Photo of the person (JPEG/PNG) |
-| `cloth_image`  | `UploadFile` | Photo of the clothing item (JPEG/PNG) |
-
-Returns a `image/jpeg` response — the person wearing the clothing item.
-
-### `GET /health`
-
-Returns `{"status": "ok", "device": "cuda"}`.
-
-## Preprocessing pipeline
-
-The backend runs these steps automatically on every request:
-
-1. **smart_pad** — pad both images to square using border color, resize to 256×256
-2. **remove_cloth_background** — remove cloth background (rembg / U²-Net)
-3. **generate_agnostic** — mask the torso clothing region (MediaPipe Pose)
-4. **extract_dense_pose** — extract UV body map (controlnet-aux DensePose ONNX)
+| `/try-on` | POST | Try-on with uploaded photos (`person_image`, `cloth_image`) |
+| `/try-on/dataset` | POST | Try-on with dataset images (`model_id`, `cloth_id`) |
+| `/dataset/models` | GET | List available model photos |
+| `/dataset/clothes` | GET | List available clothing photos |
+| `/health` | GET | `{"status": "ok", "device": "..."}` |

@@ -6,17 +6,18 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./production/checkpoints:/app/production/checkpoints:ro
+      - checkpoints:/app/production/checkpoints
     env_file:
       - ./production/.env
     environment:
       - CHECKPOINT_PATH=/app/production/checkpoints/model.pth
+      - DEVICE=cpu
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   frontend:
@@ -31,3 +32,6 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  checkpoints:

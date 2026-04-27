@@ -53,7 +53,7 @@ datasets/
 huggingface/
 .cache/
 
-# ── Dataset images (large files — add your own locally) ──────────────────────
+# ── Dataset images (not committed — place manually, see README) ───────────────
 production/data/image/*
 production/data/cloth/*
 production/data/agnostic/*
